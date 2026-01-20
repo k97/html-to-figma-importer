@@ -112,6 +112,8 @@ export interface ParsedStyles {
   bottom?: string;
   left?: string;
   zIndex?: string;
+  float?: string;
+  clear?: string;
 
   // Flexbox
   flexDirection?: string;
@@ -127,6 +129,30 @@ export interface ParsedStyles {
   flexShrink?: string;
   flexBasis?: string;
   alignSelf?: string;
+  justifySelf?: string;
+  order?: string;
+
+  // CSS Grid
+  gridTemplateColumns?: string;
+  gridTemplateRows?: string;
+  gridTemplateAreas?: string;
+  gridTemplate?: string;
+  gridColumnGap?: string;
+  gridRowGap?: string;
+  gridGap?: string;
+  gridAutoColumns?: string;
+  gridAutoRows?: string;
+  gridAutoFlow?: string;
+  gridColumn?: string;
+  gridRow?: string;
+  gridColumnStart?: string;
+  gridColumnEnd?: string;
+  gridRowStart?: string;
+  gridRowEnd?: string;
+  gridArea?: string;
+  placeItems?: string;
+  placeContent?: string;
+  placeSelf?: string;
 
   // Dimensions
   width?: string;
@@ -135,6 +161,7 @@ export interface ParsedStyles {
   minHeight?: string;
   maxWidth?: string;
   maxHeight?: string;
+  aspectRatio?: string;
 
   // Spacing
   margin?: string;
@@ -142,22 +169,35 @@ export interface ParsedStyles {
   marginRight?: string;
   marginBottom?: string;
   marginLeft?: string;
+  marginInline?: string;
+  marginBlock?: string;
   padding?: string;
   paddingTop?: string;
   paddingRight?: string;
   paddingBottom?: string;
   paddingLeft?: string;
+  paddingInline?: string;
+  paddingBlock?: string;
 
   // Typography
   fontFamily?: string;
   fontSize?: string;
   fontWeight?: string;
   fontStyle?: string;
+  fontVariant?: string;
   lineHeight?: string;
   letterSpacing?: string;
+  wordSpacing?: string;
   textAlign?: string;
   textDecoration?: string;
+  textDecorationColor?: string;
+  textDecorationStyle?: string;
+  textDecorationLine?: string;
   textTransform?: string;
+  textIndent?: string;
+  textShadow?: string;
+  textOverflow?: string;
+  verticalAlign?: string;
   color?: string;
 
   // Background
@@ -166,6 +206,10 @@ export interface ParsedStyles {
   backgroundSize?: string;
   backgroundPosition?: string;
   backgroundRepeat?: string;
+  backgroundClip?: string;
+  backgroundOrigin?: string;
+  backgroundAttachment?: string;
+  background?: string;
 
   // Border
   border?: string;
@@ -173,27 +217,97 @@ export interface ParsedStyles {
   borderStyle?: string;
   borderColor?: string;
   borderTop?: string;
+  borderTopWidth?: string;
+  borderTopStyle?: string;
+  borderTopColor?: string;
   borderRight?: string;
+  borderRightWidth?: string;
+  borderRightStyle?: string;
+  borderRightColor?: string;
   borderBottom?: string;
+  borderBottomWidth?: string;
+  borderBottomStyle?: string;
+  borderBottomColor?: string;
   borderLeft?: string;
+  borderLeftWidth?: string;
+  borderLeftStyle?: string;
+  borderLeftColor?: string;
   borderRadius?: string;
   borderTopLeftRadius?: string;
   borderTopRightRadius?: string;
   borderBottomLeftRadius?: string;
   borderBottomRightRadius?: string;
+  borderImage?: string;
+
+  // Outline
+  outline?: string;
+  outlineWidth?: string;
+  outlineStyle?: string;
+  outlineColor?: string;
+  outlineOffset?: string;
 
   // Effects
   opacity?: string;
   boxShadow?: string;
   overflow?: string;
+  overflowX?: string;
+  overflowY?: string;
+  mixBlendMode?: string;
+  isolation?: string;
+
+  // Transforms
+  transform?: string;
+  transformOrigin?: string;
+  transformStyle?: string;
+  perspective?: string;
+  perspectiveOrigin?: string;
+  rotate?: string;
+  scale?: string;
+  translate?: string;
+
+  // Filters
+  filter?: string;
+  backdropFilter?: string;
+
+  // Clip & Mask
+  clipPath?: string;
+  mask?: string;
+  maskImage?: string;
+
+  // Object fit (for images)
+  objectFit?: string;
+  objectPosition?: string;
 
   // Other
   cursor?: string;
   visibility?: string;
   whiteSpace?: string;
+  wordBreak?: string;
+  wordWrap?: string;
+  overflowWrap?: string;
   listStyleType?: string;
+  listStylePosition?: string;
+  listStyleImage?: string;
+  listStyle?: string;
   borderCollapse?: string;
   borderSpacing?: string;
+  tableLayout?: string;
+  captionSide?: string;
+  emptyCells?: string;
+  content?: string;
+  quotes?: string;
+  counterReset?: string;
+  counterIncrement?: string;
+  resize?: string;
+  userSelect?: string;
+  pointerEvents?: string;
+  touchAction?: string;
+  scrollBehavior?: string;
+  scrollSnapType?: string;
+  scrollSnapAlign?: string;
+
+  // Allow any additional properties for extensibility
+  [key: string]: string | undefined;
 }
 
 // =============================================================================
@@ -216,6 +330,14 @@ export interface ConversionOptions {
   includeHidden: boolean;
   /** Default font to use when specified font is unavailable */
   defaultFont: string;
+  /** Whether to fetch and embed images locally */
+  fetchImages: boolean;
+  /** Maximum concurrent image fetches */
+  maxConcurrentFetches: number;
+  /** Timeout for image fetches in milliseconds */
+  imageFetchTimeout: number;
+  /** Base URL for resolving relative image paths */
+  baseURL?: string;
 }
 
 /**
@@ -227,7 +349,10 @@ export const DEFAULT_CONVERSION_OPTIONS: ConversionOptions = {
   createComponents: false,
   maxDepth: 50,
   includeHidden: false,
-  defaultFont: 'Inter'
+  defaultFont: 'Inter',
+  fetchImages: true,
+  maxConcurrentFetches: 5,
+  imageFetchTimeout: 10000
 };
 
 // =============================================================================
@@ -342,6 +467,10 @@ export interface ConversionStats {
   textNodesCreated: number;
   /** Number of frames with Auto Layout */
   autoLayoutFrames: number;
+  /** Number of images fetched and embedded */
+  imagesEmbedded: number;
+  /** Number of images that failed to load */
+  imagesFailed: number;
   /** Number of warnings during conversion */
   warnings: number;
   /** Number of errors during conversion */
