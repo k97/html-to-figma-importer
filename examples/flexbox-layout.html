@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Flexbox Layout Example</title>
+  <style>
+    .container {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      max-width: 800px;
+      padding: 32px;
+      background-color: #f5f5f5;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      background-color: #ffffff;
+      border-radius: 8px;
+    }
+
+    .logo {
+      font-size: 24px;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    .nav {
+      display: flex;
+      gap: 16px;
+    }
+
+    .nav-link {
+      font-size: 14px;
+      color: #666666;
+      text-decoration: none;
+    }
+
+    .hero {
+      display: flex;
+      gap: 32px;
+      padding: 48px;
+      background-color: #ffffff;
+      border-radius: 8px;
+    }
+
+    .hero-content {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+      flex: 1;
+    }
+
+    .hero-title {
+      font-size: 36px;
+      font-weight: 700;
+      color: #1a1a1a;
+      line-height: 1.2;
+    }
+
+    .hero-description {
+      font-size: 16px;
+      color: #666666;
+      line-height: 1.6;
+    }
+
+    .cta-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px 28px;
+      background-color: #0066ff;
+      color: #ffffff;
+      font-size: 16px;
+      font-weight: 500;
+      border-radius: 8px;
+      width: fit-content;
+    }
+
+    .hero-image {
+      width: 300px;
+      height: 200px;
+      background-color: #e0e0e0;
+      border-radius: 8px;
+    }
+
+    .features {
+      display: flex;
+      gap: 16px;
+    }
+
+    .feature-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      padding: 24px;
+      background-color: #ffffff;
+      border-radius: 8px;
+    }
+
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      background-color: #e8f0fe;
+      border-radius: 12px;
+    }
+
+    .feature-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #1a1a1a;
+    }
+
+    .feature-description {
+      font-size: 14px;
+      color: #666666;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="logo">Brand</div>
+      <nav class="nav">
+        <a href="#" class="nav-link">Home</a>
+        <a href="#" class="nav-link">Features</a>
+        <a href="#" class="nav-link">Pricing</a>
+        <a href="#" class="nav-link">Contact</a>
+      </nav>
+    </header>
+
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="hero-content">
+        <h1 class="hero-title">Build beautiful designs faster</h1>
+        <p class="hero-description">
+          Transform your HTML into Figma designs with just a few clicks.
+          Perfect for developers and designers working together.
+        </p>
+        <div class="cta-button">Get Started Free</div>
+      </div>
+      <div class="hero-image"></div>
+    </section>
+
+    <!-- Features Section -->
+    <section class="features">
+      <div class="feature-card">
+        <div class="feature-icon"></div>
+        <h3 class="feature-title">Easy Import</h3>
+        <p class="feature-description">
+          Drag and drop your HTML files or paste a URL to instantly convert.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon"></div>
+        <h3 class="feature-title">Auto Layout</h3>
+        <p class="feature-description">
+          CSS flexbox is automatically converted to Figma Auto Layout.
+        </p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon"></div>
+        <h3 class="feature-title">Style Mapping</h3>
+        <p class="feature-description">
+          Colors, typography, and spacing are preserved accurately.
+        </p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>
