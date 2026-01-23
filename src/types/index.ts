@@ -338,6 +338,12 @@ export interface ConversionOptions {
   imageFetchTimeout: number;
   /** Base URL for resolving relative image paths */
   baseURL?: string;
+  /** Frame size preset for the container */
+  frameSize?: 'mobile' | 'tablet' | 'desktop' | 'auto';
+  /** Custom frame width (overrides frameSize) */
+  frameWidth?: number;
+  /** Custom frame height (overrides frameSize) */
+  frameHeight?: number;
 }
 
 /**
@@ -349,7 +355,7 @@ export const DEFAULT_CONVERSION_OPTIONS: ConversionOptions = {
   createComponents: false,
   maxDepth: 50,
   includeHidden: false,
-  defaultFont: 'Inter',
+  defaultFont: 'Roboto',
   fetchImages: true,
   maxConcurrentFetches: 5,
   imageFetchTimeout: 10000

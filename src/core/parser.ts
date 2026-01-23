@@ -16,6 +16,7 @@ import type {
   MAX_DEPTH
 } from '../types';
 import { Logger } from '../utils/logger';
+import { parse as parseHTML, HTMLElement as HTMLParserElement, TextNode } from 'node-html-parser';
 
 /**
  * HTML elements that should be skipped during parsing.
@@ -107,22 +108,36 @@ export class HTMLParser {
     this.elementCount = 0;
     this.styleRules.clear();
 
-    // Create a DOM parser
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
+    // Debug: Check if HTML contains style tags
+    console.log('🔍 HTML input length:', html.length);
+    console.log('🔍 HTML contains <style> tag:', html.includes('<style>'));
+
+    // Parse HTML using node-html-parser
+    const root = parseHTML(html, {
+      comment: false,
+      blockTextElements: {
+        script: false,
+        noscript: false,
+        style: true  // IMPORTANT: Must be true to preserve CSS content
+      }
+    });
+
+    console.log('🔍 Parsed root:', root.toString().substring(0, 200));
 
     // Extract style rules from <style> tags
-    this.extractStyleRules(doc);
+    this.extractStyleRules(root);
 
     // Find the body or root element
-    const body = doc.body;
-    if (!body) {
-      this.logger.error('No body element found in HTML');
+    const body = root.querySelector('body');
+    const rootElement = body || root;
+
+    if (!rootElement) {
+      this.logger.error('No valid HTML element found');
       return this.createEmptyNode();
     }
 
     // Parse the DOM tree
-    const rootNode = this.parseElement(body, 0);
+    const rootNode = this.parseElement(rootElement as HTMLParserElement, 0);
 
     this.logger.info(`Parsed ${this.elementCount} elements`, 'parsing');
 
@@ -132,14 +147,17 @@ export class HTMLParser {
   /**
    * Extracts CSS rules from <style> tags in the document.
    *
-   * @param doc - Parsed HTML document
+   * @param root - Parsed HTML root element
    */
-  private extractStyleRules(doc: Document): void {
-    const styleTags = doc.querySelectorAll('style');
+  private extractStyleRules(root: HTMLParserElement): void {
+    const styleTags = root.querySelectorAll('style');
 
-    styleTags.forEach((styleTag) => {
+    console.log(`📝 Found ${styleTags.length} <style> tags`);
+
+    styleTags.forEach((styleTag, index) => {
       try {
         const cssText = styleTag.textContent || '';
+        console.log(`  Style tag ${index + 1}:`, cssText.length, 'characters');
         this.parseCSSRules(cssText);
       } catch (error) {
         this.logger.warning('Failed to parse style tag', 'parsing');
@@ -157,6 +175,8 @@ export class HTMLParser {
     const ruleRegex = /([^{}]+)\s*\{([^{}]+)\}/g;
     let match;
 
+    console.log('🎨 Parsing CSS rules from:', cssText.substring(0, 200));
+
     while ((match = ruleRegex.exec(cssText)) !== null) {
       const selector = match[1].trim();
       const properties = match[2].trim();
@@ -166,7 +186,10 @@ export class HTMLParser {
 
       // Store by selector (class, id, or tag)
       this.styleRules.set(selector, styles);
+      console.log(`  → Selector "${selector}":`, Object.keys(styles).join(', '));
     }
+
+    console.log(`✓ Parsed ${this.styleRules.size} CSS rules`);
   }
 
   /**
@@ -176,7 +199,7 @@ export class HTMLParser {
    * @param depth - Current parsing depth
    * @returns Parsed node representation
    */
-  private parseElement(element: Element, depth: number): ParsedNode {
+  private parseElement(element: HTMLParserElement, depth: number): ParsedNode {
     // Check depth limit
     if (depth > this.options.maxDepth) {
       this.logger.warning(`Max depth (${this.options.maxDepth}) exceeded, skipping children`, 'parsing');
@@ -193,9 +216,10 @@ export class HTMLParser {
     this.elementCount++;
 
     // Get element attributes
-    const id = element.id || undefined;
-    const classNames = element.className
-      ? element.className.split(/\s+/).filter(Boolean)
+    const id = element.getAttribute('id') || undefined;
+    const classAttr = element.getAttribute('class') || '';
+    const classNames = classAttr
+      ? classAttr.split(/\s+/).filter(Boolean)
       : [];
     const attributes = this.getAttributes(element);
 
@@ -207,6 +231,17 @@ export class HTMLParser {
     // Merge with stylesheet styles
     const mergedStyles = this.mergeStyles(tagName, id, classNames, inlineStyles);
 
+    // Debug logging for elements with classes
+    if (classNames.length > 0) {
+      console.log(`🔍 Element <${tagName} class="${classNames.join(' ')}"> merged styles:`, {
+        display: mergedStyles.display,
+        flexDirection: mergedStyles.flexDirection,
+        width: mergedStyles.width,
+        height: mergedStyles.height,
+        backgroundColor: mergedStyles.backgroundColor
+      });
+    }
+
     // Check visibility
     if (!this.options.includeHidden && this.isHidden(mergedStyles)) {
       return this.createEmptyNode();
@@ -217,7 +252,8 @@ export class HTMLParser {
 
     // Parse children
     const children: ParsedNode[] = [];
-    for (const child of Array.from(element.children)) {
+    const childElements = element.childNodes.filter(node => node instanceof HTMLParserElement) as HTMLParserElement[];
+    for (const child of childElements) {
       const parsedChild = this.parseElement(child, depth + 1);
       if (parsedChild.tagName !== '__empty__') {
         children.push(parsedChild);
@@ -246,12 +282,12 @@ export class HTMLParser {
    * @param element - DOM element
    * @returns Direct text content
    */
-  private getDirectTextContent(element: Element): string {
+  private getDirectTextContent(element: HTMLParserElement): string {
     let text = '';
 
-    for (const node of Array.from(element.childNodes)) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        text += node.textContent || '';
+    for (const node of element.childNodes) {
+      if (node instanceof TextNode) {
+        text += node.text || '';
       }
     }
 
@@ -264,13 +300,14 @@ export class HTMLParser {
    * @param element - DOM element
    * @returns Attributes record
    */
-  private getAttributes(element: Element): Record<string, string> {
+  private getAttributes(element: HTMLParserElement): Record<string, string> {
     const attrs: Record<string, string> = {};
+    const rawAttrs = element.rawAttributes;
 
-    for (const attr of Array.from(element.attributes)) {
+    for (const [name, value] of Object.entries(rawAttrs)) {
       // Skip style, class, and id as they're handled separately
-      if (attr.name !== 'style' && attr.name !== 'class' && attr.name !== 'id') {
-        attrs[attr.name] = attr.value;
+      if (name !== 'style' && name !== 'class' && name !== 'id') {
+        attrs[name] = value;
       }
     }
 
@@ -302,7 +339,14 @@ export class HTMLParser {
         if (prop && value) {
           // Convert CSS property name to camelCase
           const camelProp = this.cssPropertyToCamelCase(prop);
-          (styles as Record<string, string>)[camelProp] = value;
+
+          // Handle CSS shorthand properties
+          if (camelProp === 'background' && !value.includes('gradient') && !value.includes('url(')) {
+            // Simple background color (not gradient or image)
+            (styles as Record<string, string>)['backgroundColor'] = value;
+          } else {
+            (styles as Record<string, string>)[camelProp] = value;
+          }
         }
       }
     }

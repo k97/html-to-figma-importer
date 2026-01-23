@@ -2,7 +2,7 @@
  * HTML to Figma Importer - Style Applicator
  *
  * Applies extracted CSS styles to Figma nodes. Handles color parsing,
- * typography mapping, dimension application, and effect creation.
+ * typography mapping, dimension application, transforms, filters, and effects.
  *
  * @module core/applicator
  */
@@ -11,6 +11,7 @@ import type { ParsedNode, ParsedStyles, ConversionOptions } from '../types';
 import { Logger } from '../utils/logger';
 import { parseColor, createSolidPaint } from '../utils/colors';
 import { StyleExtractor } from './styles';
+import { applyFlexItemProperties } from '../utils/layout';
 
 /**
  * Progress callback type for reporting style application progress.
@@ -56,10 +57,43 @@ const TEXT_DECORATION_MAP: Record<string, TextDecoration> = {
 };
 
 /**
+ * Blend mode mapping from CSS to Figma.
+ */
+const BLEND_MODE_MAP: Record<string, BlendMode> = {
+  'normal': 'NORMAL',
+  'multiply': 'MULTIPLY',
+  'screen': 'SCREEN',
+  'overlay': 'OVERLAY',
+  'darken': 'DARKEN',
+  'lighten': 'LIGHTEN',
+  'color-dodge': 'COLOR_DODGE',
+  'color-burn': 'COLOR_BURN',
+  'hard-light': 'HARD_LIGHT',
+  'soft-light': 'SOFT_LIGHT',
+  'difference': 'DIFFERENCE',
+  'exclusion': 'EXCLUSION',
+  'hue': 'HUE',
+  'saturation': 'SATURATION',
+  'color': 'COLOR',
+  'luminosity': 'LUMINOSITY'
+};
+
+/**
+ * Batch configuration for processing.
+ */
+const BATCH_SIZE = 50;
+
+/**
  * StyleApplicator class for applying CSS styles to Figma nodes.
  *
  * Handles the conversion of CSS property values to Figma-compatible
  * formats and applies them to the appropriate node properties.
+ * Now with support for:
+ * - Transforms (rotation, scale)
+ * - Filters (blur)
+ * - Multiple shadows
+ * - Blend modes
+ * - Gradients
  *
  * @example
  * const applicator = new StyleApplicator(logger, options);
@@ -93,7 +127,41 @@ export class StyleApplicator {
   }
 
   /**
-   * Applies styles to all nodes in the tree.
+   * Applies styles to all nodes using a pre-built node map.
+   *
+   * @param nodeMap - Map of parsed nodes to Figma nodes from NodeFactory
+   * @param onProgress - Optional progress callback (0-1)
+   */
+  async applyStylesWithMap(
+    nodeMap: Map<ParsedNode, SceneNode>,
+    onProgress?: StyleProgressCallback
+  ): Promise<void> {
+    const entries = Array.from(nodeMap.entries());
+    const totalNodes = entries.length;
+    let processedNodes = 0;
+
+    console.log(`🎨 Applying styles to ${totalNodes} nodes`);
+
+    // Process in batches for better performance
+    for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+      const batch = entries.slice(i, i + BATCH_SIZE);
+
+      for (const [parsed, figmaNode] of batch) {
+        await this.applyNodeStyles(figmaNode, parsed);
+        processedNodes++;
+      }
+
+      if (onProgress) {
+        onProgress(processedNodes / totalNodes);
+      }
+    }
+
+    console.log(`✓ Applied styles to ${processedNodes} nodes`);
+  }
+
+  /**
+   * Applies styles to all nodes in the tree with batch processing.
+   * @deprecated Use applyStylesWithMap instead for better accuracy
    *
    * @param rootNode - Root Figma node
    * @param parsedTree - Root parsed node
@@ -104,18 +172,21 @@ export class StyleApplicator {
     parsedTree: ParsedNode,
     onProgress?: StyleProgressCallback
   ): Promise<void> {
-    // Count total nodes for progress
-    const totalNodes = this.countNodes(parsedTree);
-    let processedNodes = 0;
-
     // Create a mapping of parsed nodes to Figma nodes
     const nodeMap = this.buildNodeMap(rootNode, parsedTree);
+    const entries = Array.from(nodeMap.entries());
+    const totalNodes = entries.length;
+    let processedNodes = 0;
 
-    // Apply styles to each node
-    for (const [parsed, figmaNode] of nodeMap.entries()) {
-      await this.applyNodeStyles(figmaNode, parsed);
+    // Process in batches for better performance
+    for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+      const batch = entries.slice(i, i + BATCH_SIZE);
 
-      processedNodes++;
+      for (const [parsed, figmaNode] of batch) {
+        await this.applyNodeStyles(figmaNode, parsed);
+        processedNodes++;
+      }
+
       if (onProgress) {
         onProgress(processedNodes / totalNodes);
       }
@@ -124,6 +195,7 @@ export class StyleApplicator {
 
   /**
    * Builds a map of parsed nodes to their corresponding Figma nodes.
+   * Uses iterative approach to avoid stack overflow on deep trees.
    *
    * @param figmaNode - Root Figma node
    * @param parsedNode - Root parsed node
@@ -134,37 +206,26 @@ export class StyleApplicator {
     parsedNode: ParsedNode
   ): Map<ParsedNode, SceneNode> {
     const map = new Map<ParsedNode, SceneNode>();
+    const stack: Array<{ fNode: SceneNode; pNode: ParsedNode }> = [
+      { fNode: figmaNode, pNode: parsedNode }
+    ];
 
-    const traverse = (fNode: SceneNode, pNode: ParsedNode): void => {
+    while (stack.length > 0) {
+      const { fNode, pNode } = stack.pop()!;
       map.set(pNode, fNode);
 
       if ('children' in fNode && fNode.children && pNode.children) {
         const fChildren = fNode.children;
         const pChildren = pNode.children;
 
-        // Match children by index (assumes same structure)
-        for (let i = 0; i < Math.min(fChildren.length, pChildren.length); i++) {
-          traverse(fChildren[i], pChildren[i]);
+        // Add children to stack in reverse order for correct processing
+        for (let i = Math.min(fChildren.length, pChildren.length) - 1; i >= 0; i--) {
+          stack.push({ fNode: fChildren[i], pNode: pChildren[i] });
         }
       }
-    };
-
-    traverse(figmaNode, parsedNode);
-    return map;
-  }
-
-  /**
-   * Counts the total number of nodes in a tree.
-   *
-   * @param node - Root node
-   * @returns Total node count
-   */
-  private countNodes(node: ParsedNode): number {
-    let count = 1;
-    for (const child of node.children) {
-      count += this.countNodes(child);
     }
-    return count;
+
+    return map;
   }
 
   /**
@@ -179,11 +240,26 @@ export class StyleApplicator {
   ): Promise<void> {
     const styles = parsed.styles;
 
+    // Debug logging for elements with styles
+    const hasStyles = Object.keys(styles).length > 0;
+    if (hasStyles) {
+      console.log(`  🎨 Applying styles to ${figmaNode.name}:`, {
+        width: styles.width,
+        height: styles.height,
+        backgroundColor: styles.backgroundColor,
+        fontSize: styles.fontSize,
+        color: styles.color
+      });
+    }
+
     try {
       // Apply dimension styles
       this.applyDimensions(figmaNode, styles);
 
-      // Apply fill (background color)
+      // Apply position (x, y coordinates)
+      this.applyPosition(figmaNode, styles);
+
+      // Apply fill (background color/gradient)
       this.applyFill(figmaNode, styles);
 
       // Apply stroke (border)
@@ -195,13 +271,22 @@ export class StyleApplicator {
       // Apply opacity
       this.applyOpacity(figmaNode, styles);
 
+      // Apply blend mode
+      this.applyBlendMode(figmaNode, styles);
+
+      // Apply transforms (rotation, etc.)
+      this.applyTransforms(figmaNode, styles);
+
       // Apply text-specific styles
       if (figmaNode.type === 'TEXT') {
         await this.applyTextStyles(figmaNode, styles);
       }
 
-      // Apply effects (shadows)
+      // Apply effects (shadows, blur)
       this.applyEffects(figmaNode, styles);
+
+      // Apply flex item properties (layoutGrow, layoutAlign)
+      applyFlexItemProperties(figmaNode, styles);
 
     } catch (error) {
       this.logger.warning(
@@ -224,17 +309,77 @@ export class StyleApplicator {
     const width = this.parsePixelValue(styles.width);
     const height = this.parsePixelValue(styles.height);
 
+    // Handle aspect ratio
+    if (styles.aspectRatio && width !== null && height === null) {
+      const ratio = this.parseAspectRatio(styles.aspectRatio);
+      if (ratio) {
+        node.resize(width, width / ratio);
+        return;
+      }
+    }
+
     if (width !== null && height !== null) {
-      node.resize(width, height);
+      node.resize(Math.max(1, width), Math.max(1, height));
     } else if (width !== null) {
-      node.resize(width, node.height);
+      node.resize(Math.max(1, width), node.height);
     } else if (height !== null) {
-      node.resize(node.width, height);
+      node.resize(node.width, Math.max(1, height));
     }
   }
 
   /**
+   * Applies position styles (x, y coordinates) to a node.
+   * Only applies to nodes that are not in an Auto Layout container.
+   *
+   * @param node - Figma node
+   * @param styles - Parsed styles
+   */
+  private applyPosition(node: SceneNode, styles: ParsedStyles): void {
+    if (!('x' in node) || !('y' in node)) return;
+
+    // Skip positioning if parent is using Auto Layout
+    if (node.parent && 'layoutMode' in node.parent && node.parent.layoutMode !== 'NONE') {
+      return;
+    }
+
+    // Apply absolute/relative positioning
+    const left = this.parsePixelValue(styles.left);
+    const top = this.parsePixelValue(styles.top);
+
+    if (left !== null) {
+      node.x = left;
+    }
+
+    if (top !== null) {
+      node.y = top;
+    }
+  }
+
+  /**
+   * Parses CSS aspect-ratio value.
+   *
+   * @param value - CSS aspect-ratio value (e.g., "16/9", "1.5")
+   * @returns Aspect ratio as number or null
+   */
+  private parseAspectRatio(value: string): number | null {
+    if (!value || value === 'auto') return null;
+
+    // Handle fraction format (16/9)
+    if (value.includes('/')) {
+      const [w, h] = value.split('/').map(v => parseFloat(v.trim()));
+      if (!isNaN(w) && !isNaN(h) && h !== 0) {
+        return w / h;
+      }
+    }
+
+    // Handle decimal format
+    const num = parseFloat(value);
+    return isNaN(num) ? null : num;
+  }
+
+  /**
    * Applies fill (background) styles to a node.
+   * Supports solid colors and linear gradients.
    *
    * @param node - Figma node
    * @param styles - Parsed styles
@@ -242,6 +387,17 @@ export class StyleApplicator {
   private applyFill(node: SceneNode, styles: ParsedStyles): void {
     if (!('fills' in node)) return;
 
+    // Check for gradient first
+    const bgImage = styles.backgroundImage || styles.background;
+    if (bgImage && bgImage.includes('gradient')) {
+      const gradient = this.parseGradient(bgImage);
+      if (gradient) {
+        node.fills = [gradient];
+        return;
+      }
+    }
+
+    // Solid background color
     const bgColor = styles.backgroundColor;
     if (bgColor) {
       const paint = createSolidPaint(bgColor);
@@ -249,6 +405,66 @@ export class StyleApplicator {
         node.fills = [paint];
       }
     }
+  }
+
+  /**
+   * Parses a CSS gradient into a Figma gradient paint.
+   *
+   * @param gradient - CSS gradient string
+   * @returns Figma GradientPaint or null
+   */
+  private parseGradient(gradient: string): GradientPaint | null {
+    // Match linear-gradient(direction, color1, color2, ...)
+    const linearMatch = gradient.match(/linear-gradient\s*\(\s*([^,]+)\s*,\s*(.+)\s*\)/i);
+    if (!linearMatch) return null;
+
+    const direction = linearMatch[1].trim();
+    const colorStops = linearMatch[2].split(',').map(s => s.trim());
+
+    // Parse direction to angle
+    let angle = 180; // Default: to bottom
+    if (direction.includes('deg')) {
+      angle = parseFloat(direction) || 180;
+    } else if (direction.includes('to')) {
+      if (direction.includes('right')) angle = 90;
+      else if (direction.includes('left')) angle = 270;
+      else if (direction.includes('top')) angle = 0;
+      else if (direction.includes('bottom')) angle = 180;
+    }
+
+    // Convert angle to transform matrix
+    const radians = (angle - 90) * (Math.PI / 180);
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+
+    // Parse color stops
+    const stops: ColorStop[] = [];
+    for (let i = 0; i < colorStops.length; i++) {
+      const stopStr = colorStops[i].trim();
+      // Try to extract color and position
+      const parts = stopStr.split(/\s+/);
+      const colorStr = parts[0];
+      const position = parts[1] ? parseFloat(parts[1]) / 100 : i / (colorStops.length - 1);
+
+      const color = parseColor(colorStr);
+      if (color) {
+        stops.push({
+          position: Math.max(0, Math.min(1, position)),
+          color: { r: color.r, g: color.g, b: color.b, a: color.a }
+        });
+      }
+    }
+
+    if (stops.length < 2) return null;
+
+    return {
+      type: 'GRADIENT_LINEAR',
+      gradientTransform: [
+        [cos, sin, 0.5 - cos * 0.5 - sin * 0.5],
+        [-sin, cos, 0.5 + sin * 0.5 - cos * 0.5]
+      ],
+      gradientStops: stops
+    };
   }
 
   /**
@@ -261,7 +477,7 @@ export class StyleApplicator {
     if (!('strokes' in node)) return;
 
     // Handle shorthand border
-    if (styles.border) {
+    if (styles.border && styles.border !== 'none') {
       const { width, color } = this.styleExtractor.parseBorderShorthand(styles.border);
       const paint = createSolidPaint(color);
 
@@ -289,6 +505,13 @@ export class StyleApplicator {
         node.strokeWeight = width;
       }
     }
+
+    // Handle dashed/dotted borders
+    if (styles.borderStyle === 'dashed') {
+      node.dashPattern = [8, 8];
+    } else if (styles.borderStyle === 'dotted') {
+      node.dashPattern = [2, 2];
+    }
   }
 
   /**
@@ -298,12 +521,10 @@ export class StyleApplicator {
    * @param styles - Parsed styles
    */
   private applyBorderRadius(node: SceneNode, styles: ParsedStyles): void {
-    // Only apply to nodes that support corner radius
     if (node.type !== 'FRAME' && node.type !== 'RECTANGLE' && node.type !== 'COMPONENT' && node.type !== 'INSTANCE') {
       return;
     }
 
-    // Handle shorthand
     if (styles.borderRadius) {
       const radii = this.styleExtractor.parseBorderRadiusShorthand(styles.borderRadius);
 
@@ -312,7 +533,6 @@ export class StyleApplicator {
       const br = this.parsePixelValue(radii.bottomRight) || 0;
       const bl = this.parsePixelValue(radii.bottomLeft) || 0;
 
-      // Always use individual corner radii for consistency
       node.topLeftRadius = tl;
       node.topRightRadius = tr;
       node.bottomRightRadius = br;
@@ -320,7 +540,6 @@ export class StyleApplicator {
       return;
     }
 
-    // Handle individual corner properties
     if (styles.borderTopLeftRadius) {
       node.topLeftRadius = this.parsePixelValue(styles.borderTopLeftRadius) || 0;
     }
@@ -353,6 +572,105 @@ export class StyleApplicator {
   }
 
   /**
+   * Applies blend mode to a node.
+   *
+   * @param node - Figma node
+   * @param styles - Parsed styles
+   */
+  private applyBlendMode(node: SceneNode, styles: ParsedStyles): void {
+    if (!('blendMode' in node)) return;
+
+    if (styles.mixBlendMode) {
+      const blendMode = BLEND_MODE_MAP[styles.mixBlendMode];
+      if (blendMode) {
+        node.blendMode = blendMode;
+      }
+    }
+  }
+
+  /**
+   * Applies CSS transforms to a node.
+   *
+   * @param node - Figma node
+   * @param styles - Parsed styles
+   */
+  private applyTransforms(node: SceneNode, styles: ParsedStyles): void {
+    if (!('rotation' in node)) return;
+
+    // Handle individual transform properties (CSS new syntax)
+    if (styles.rotate) {
+      const rotation = this.parseRotation(styles.rotate);
+      if (rotation !== null) {
+        node.rotation = rotation;
+      }
+    }
+
+    // Handle transform property
+    if (styles.transform && styles.transform !== 'none') {
+      this.parseAndApplyTransform(node, styles.transform);
+    }
+  }
+
+  /**
+   * Parses CSS rotation value.
+   *
+   * @param value - CSS rotation (e.g., "45deg", "0.5turn")
+   * @returns Rotation in degrees or null
+   */
+  private parseRotation(value: string): number | null {
+    if (!value) return null;
+
+    if (value.endsWith('deg')) {
+      return parseFloat(value);
+    }
+    if (value.endsWith('turn')) {
+      return parseFloat(value) * 360;
+    }
+    if (value.endsWith('rad')) {
+      return parseFloat(value) * (180 / Math.PI);
+    }
+
+    return null;
+  }
+
+  /**
+   * Parses and applies CSS transform property.
+   *
+   * @param node - Figma node
+   * @param transform - CSS transform string
+   */
+  private parseAndApplyTransform(node: SceneNode, transform: string): void {
+    // Parse rotate
+    const rotateMatch = transform.match(/rotate\s*\(\s*(-?[\d.]+)(deg|turn|rad)?\s*\)/i);
+    if (rotateMatch && 'rotation' in node) {
+      let rotation = parseFloat(rotateMatch[1]);
+      const unit = rotateMatch[2] || 'deg';
+
+      if (unit === 'turn') rotation *= 360;
+      else if (unit === 'rad') rotation *= 180 / Math.PI;
+
+      node.rotation = rotation;
+    }
+
+    // Parse scale (limited support - Figma doesn't have scale property)
+    // We can approximate by resizing
+    const scaleMatch = transform.match(/scale\s*\(\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (scaleMatch && 'resize' in node) {
+      const scaleX = parseFloat(scaleMatch[1]);
+      const scaleY = scaleMatch[2] ? parseFloat(scaleMatch[2]) : scaleX;
+
+      if (!isNaN(scaleX) && !isNaN(scaleY)) {
+        // Only apply if significantly different from 1
+        if (Math.abs(scaleX - 1) > 0.01 || Math.abs(scaleY - 1) > 0.01) {
+          const newWidth = node.width * scaleX;
+          const newHeight = node.height * scaleY;
+          node.resize(Math.max(1, newWidth), Math.max(1, newHeight));
+        }
+      }
+    }
+  }
+
+  /**
    * Applies text-specific styles to a text node.
    *
    * @param node - Figma text node
@@ -370,20 +688,27 @@ export class StyleApplicator {
       figmaStyle = `${figmaStyle} ${fontStyle}`.trim();
     }
 
-    // Try to load the font
-    const fontLoaded = await this.loadFont(fontFamily, figmaStyle);
+    // Try to load the font with requested style
+    let fontLoaded = await this.loadFont(fontFamily, figmaStyle);
 
     if (fontLoaded) {
       node.fontName = { family: fontFamily, style: figmaStyle };
     } else {
-      // Try fallback font
-      const fallbackLoaded = await this.loadFont(this.options.defaultFont, 'Regular');
-      if (fallbackLoaded) {
-        node.fontName = { family: this.options.defaultFont, style: 'Regular' };
-        this.logger.warning(
-          `Font "${fontFamily}" not found, using ${this.options.defaultFont}`,
-          'applying-styles'
-        );
+      // Try Regular as fallback for the same family
+      fontLoaded = await this.loadFont(fontFamily, 'Regular');
+      if (fontLoaded) {
+        node.fontName = { family: fontFamily, style: 'Regular' };
+        console.log(`  ⚠️ Font style "${figmaStyle}" not available for ${fontFamily}, using Regular`);
+      } else {
+        // Try default font with Regular style
+        fontLoaded = await this.loadFont(this.options.defaultFont, 'Regular');
+        if (fontLoaded) {
+          node.fontName = { family: this.options.defaultFont, style: 'Regular' };
+          this.logger.warning(
+            `Font "${fontFamily}" not available, using ${this.options.defaultFont}`,
+            'applying-styles'
+          );
+        }
       }
     }
 
@@ -412,8 +737,8 @@ export class StyleApplicator {
     }
 
     // Apply text decoration
-    if (styles.textDecoration) {
-      const decoration = TEXT_DECORATION_MAP[styles.textDecoration];
+    if (styles.textDecoration || styles.textDecorationLine) {
+      const decoration = TEXT_DECORATION_MAP[styles.textDecoration || styles.textDecorationLine || ''];
       if (decoration) {
         node.textDecoration = decoration;
       }
@@ -453,7 +778,7 @@ export class StyleApplicator {
   }
 
   /**
-   * Applies effects (shadows) to a node.
+   * Applies effects (shadows, blur) to a node.
    *
    * @param node - Figma node
    * @param styles - Parsed styles
@@ -461,12 +786,208 @@ export class StyleApplicator {
   private applyEffects(node: SceneNode, styles: ParsedStyles): void {
     if (!('effects' in node)) return;
 
+    const effects: Effect[] = [];
+
+    // Parse box-shadow (can have multiple)
     if (styles.boxShadow && styles.boxShadow !== 'none') {
-      const shadow = this.parseBoxShadow(styles.boxShadow);
+      const shadows = this.parseBoxShadows(styles.boxShadow);
+      effects.push(...shadows);
+    }
+
+    // Parse text-shadow for text nodes
+    if (node.type === 'TEXT' && styles.textShadow && styles.textShadow !== 'none') {
+      const shadow = this.parseTextShadow(styles.textShadow);
       if (shadow) {
-        node.effects = [shadow];
+        effects.push(shadow);
       }
     }
+
+    // Parse filter for blur
+    if (styles.filter && styles.filter !== 'none') {
+      const blur = this.parseBlurFilter(styles.filter);
+      if (blur) {
+        effects.push(blur);
+      }
+    }
+
+    // Parse backdrop-filter for background blur
+    if (styles.backdropFilter && styles.backdropFilter !== 'none') {
+      const blur = this.parseBackdropBlur(styles.backdropFilter);
+      if (blur) {
+        effects.push(blur);
+      }
+    }
+
+    if (effects.length > 0) {
+      node.effects = effects;
+    }
+  }
+
+  /**
+   * Parses multiple CSS box-shadow values.
+   *
+   * @param boxShadow - CSS box-shadow string
+   * @returns Array of Figma shadow effects
+   */
+  private parseBoxShadows(boxShadow: string): Array<DropShadowEffect | InnerShadowEffect> {
+    const shadows: Array<DropShadowEffect | InnerShadowEffect> = [];
+
+    // Split multiple shadows (careful with commas in rgba)
+    const shadowParts = this.splitShadows(boxShadow);
+
+    for (const part of shadowParts) {
+      const shadow = this.parseBoxShadow(part.trim());
+      if (shadow) {
+        shadows.push(shadow);
+      }
+    }
+
+    return shadows;
+  }
+
+  /**
+   * Splits multiple shadow declarations.
+   *
+   * @param shadows - Combined shadow string
+   * @returns Array of individual shadow strings
+   */
+  private splitShadows(shadows: string): string[] {
+    const result: string[] = [];
+    let current = '';
+    let parenDepth = 0;
+
+    for (const char of shadows) {
+      if (char === '(') parenDepth++;
+      else if (char === ')') parenDepth--;
+
+      if (char === ',' && parenDepth === 0) {
+        result.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+
+    if (current.trim()) {
+      result.push(current.trim());
+    }
+
+    return result;
+  }
+
+  /**
+   * Parses a single CSS box-shadow value.
+   *
+   * @param boxShadow - CSS box-shadow string
+   * @returns Figma shadow effect or null
+   */
+  private parseBoxShadow(boxShadow: string): DropShadowEffect | InnerShadowEffect | null {
+    const isInset = boxShadow.includes('inset');
+    const cleanShadow = boxShadow.replace('inset', '').trim();
+
+    // Match: offset-x offset-y blur? spread? color
+    const match = cleanShadow.match(
+      /(-?[\d.]+(?:px)?)\s+(-?[\d.]+(?:px)?)\s*(\d+(?:\.\d+)?(?:px)?)?\s*(\d+(?:\.\d+)?(?:px)?)?\s*(.*)/
+    );
+
+    if (!match) return null;
+
+    const offsetX = parseFloat(match[1]) || 0;
+    const offsetY = parseFloat(match[2]) || 0;
+    const blur = parseFloat(match[3]) || 0;
+    const spread = parseFloat(match[4]) || 0;
+    const colorStr = match[5]?.trim() || 'rgba(0,0,0,0.25)';
+    const color = parseColor(colorStr);
+
+    if (!color) return null;
+
+    const baseEffect = {
+      color: { r: color.r, g: color.g, b: color.b, a: color.a },
+      offset: { x: offsetX, y: offsetY },
+      radius: blur,
+      spread: spread,
+      visible: true,
+      blendMode: 'NORMAL' as BlendMode
+    };
+
+    if (isInset) {
+      return { type: 'INNER_SHADOW', ...baseEffect };
+    } else {
+      return { type: 'DROP_SHADOW', ...baseEffect };
+    }
+  }
+
+  /**
+   * Parses CSS text-shadow value.
+   *
+   * @param textShadow - CSS text-shadow string
+   * @returns Figma shadow effect or null
+   */
+  private parseTextShadow(textShadow: string): DropShadowEffect | null {
+    // text-shadow: offset-x offset-y blur color
+    const match = textShadow.match(
+      /(-?[\d.]+(?:px)?)\s+(-?[\d.]+(?:px)?)\s*(\d+(?:\.\d+)?(?:px)?)?\s*(.*)/
+    );
+
+    if (!match) return null;
+
+    const offsetX = parseFloat(match[1]) || 0;
+    const offsetY = parseFloat(match[2]) || 0;
+    const blur = parseFloat(match[3]) || 0;
+    const colorStr = match[4]?.trim() || 'rgba(0,0,0,0.5)';
+    const color = parseColor(colorStr);
+
+    if (!color) return null;
+
+    return {
+      type: 'DROP_SHADOW',
+      color: { r: color.r, g: color.g, b: color.b, a: color.a },
+      offset: { x: offsetX, y: offsetY },
+      radius: blur,
+      spread: 0,
+      visible: true,
+      blendMode: 'NORMAL'
+    };
+  }
+
+  /**
+   * Parses CSS filter blur.
+   *
+   * @param filter - CSS filter string
+   * @returns Figma blur effect or null
+   */
+  private parseBlurFilter(filter: string): Effect | null {
+    const blurMatch = filter.match(/blur\s*\(\s*([\d.]+)(?:px)?\s*\)/i);
+    if (!blurMatch) return null;
+
+    const radius = parseFloat(blurMatch[1]);
+    if (isNaN(radius)) return null;
+
+    return {
+      type: 'LAYER_BLUR',
+      radius: radius,
+      visible: true
+    } as Effect;
+  }
+
+  /**
+   * Parses CSS backdrop-filter blur.
+   *
+   * @param filter - CSS backdrop-filter string
+   * @returns Figma background blur effect or null
+   */
+  private parseBackdropBlur(filter: string): Effect | null {
+    const blurMatch = filter.match(/blur\s*\(\s*([\d.]+)(?:px)?\s*\)/i);
+    if (!blurMatch) return null;
+
+    const radius = parseFloat(blurMatch[1]);
+    if (isNaN(radius)) return null;
+
+    return {
+      type: 'BACKGROUND_BLUR',
+      radius: radius,
+      visible: true
+    } as Effect;
   }
 
   /**
@@ -496,7 +1017,6 @@ export class StyleApplicator {
   private parseFontFamily(fontFamily: string | undefined): string {
     if (!fontFamily) return this.options.defaultFont;
 
-    // Split by comma and get first font
     const fonts = fontFamily.split(',').map(f => f.trim().replace(/['"]/g, ''));
     return fonts[0] || this.options.defaultFont;
   }
@@ -510,16 +1030,14 @@ export class StyleApplicator {
    */
   private parseLineHeight(lineHeight: string, fontSize: number): number | null {
     if (!lineHeight || lineHeight === 'normal') {
-      return fontSize * 1.2; // Default line height
+      return fontSize * 1.2;
     }
 
-    // Unitless number (multiplier)
     const num = parseFloat(lineHeight);
     if (!isNaN(num) && !lineHeight.includes('px') && !lineHeight.includes('em') && !lineHeight.includes('%')) {
       return fontSize * num;
     }
 
-    // With units
     return this.parsePixelValue(lineHeight);
   }
 
@@ -542,7 +1060,6 @@ export class StyleApplicator {
       this.loadedFonts.add(key);
       return true;
     } catch {
-      // Try with just Regular style as fallback
       if (style !== 'Regular') {
         try {
           await figma.loadFontAsync({ family, style: 'Regular' });
@@ -554,38 +1071,5 @@ export class StyleApplicator {
       }
       return false;
     }
-  }
-
-  /**
-   * Parses a CSS box-shadow value into a Figma drop shadow effect.
-   *
-   * @param boxShadow - CSS box-shadow string
-   * @returns Figma DropShadowEffect or null
-   */
-  private parseBoxShadow(boxShadow: string): DropShadowEffect | null {
-    // Simple box-shadow parsing: offset-x offset-y blur spread color
-    // Example: "2px 4px 8px rgba(0,0,0,0.2)"
-    const match = boxShadow.match(
-      /(-?\d+(?:\.\d+)?(?:px)?)\s+(-?\d+(?:\.\d+)?(?:px)?)\s+(\d+(?:\.\d+)?(?:px)?)(?:\s+(\d+(?:\.\d+)?(?:px)?))?\s+(.*)/
-    );
-
-    if (!match) return null;
-
-    const offsetX = parseFloat(match[1]) || 0;
-    const offsetY = parseFloat(match[2]) || 0;
-    const blur = parseFloat(match[3]) || 0;
-    const color = parseColor(match[5].trim());
-
-    if (!color) return null;
-
-    return {
-      type: 'DROP_SHADOW',
-      color: { r: color.r, g: color.g, b: color.b, a: color.a },
-      offset: { x: offsetX, y: offsetY },
-      radius: blur,
-      spread: 0,
-      visible: true,
-      blendMode: 'NORMAL'
-    };
   }
 }

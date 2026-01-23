@@ -6,7 +6,7 @@
   "scripts": {
     "build": "npm run build:code && npm run build:ui",
     "build:code": "esbuild src/code.ts --bundle --outfile=dist/code.js --target=es2017",
-    "build:ui": "esbuild src/ui/ui.ts --bundle --outfile=dist/ui.js --target=es2017 && cp src/ui/ui.html dist/ui.html && cp src/ui/ui.css dist/ui.css",
+    "build:ui": "esbuild src/ui/ui.ts --bundle --outfile=dist/ui.js --target=es2017 && cp src/ui/ui.html dist/ui.html && cp src/ui/ui.css dist/ui.css && node scripts/inline-ui.js",
     "watch": "npm run watch:code & npm run watch:ui",
     "watch:code": "esbuild src/code.ts --bundle --outfile=dist/code.js --target=es2017 --watch",
     "watch:ui": "esbuild src/ui/ui.ts --bundle --outfile=dist/ui.js --target=es2017 --watch",
@@ -29,5 +29,8 @@
     "@figma/plugin-typings": "^1.100.0",
     "esbuild": "^0.20.0",
     "typescript": "^5.3.0"
+  },
+  "dependencies": {
+    "node-html-parser": "^7.0.2"
   }
 }

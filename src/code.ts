@@ -25,7 +25,6 @@ import { HTMLParser } from './core/parser';
 import { StyleExtractor } from './core/styles';
 import { NodeFactory } from './core/nodes';
 import { StyleApplicator } from './core/applicator';
-import { LayoutEngine } from './core/layout';
 
 // =============================================================================
 // CONSTANTS
@@ -130,7 +129,30 @@ async function fetchHTMLFromURL(url: string): Promise<string> {
     return await response.text();
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(`Failed to fetch URL: ${error.message}`);
+      const errorMessage = error.message.toLowerCase();
+
+      // TypeErrors with "failed to fetch" are almost always CORS issues in browser environments
+      if (error instanceof TypeError && errorMessage.includes('failed to fetch')) {
+        throw new Error('CORS_ERROR');
+      }
+
+      // Explicit CORS or access-control errors
+      if (errorMessage.includes('cors') || errorMessage.includes('access-control')) {
+        throw new Error('CORS_ERROR');
+      }
+
+      // Network connectivity errors
+      if (errorMessage.includes('network') || errorMessage.includes('dns') || errorMessage.includes('unreachable')) {
+        throw new Error('NETWORK_ERROR');
+      }
+
+      // Timeout errors
+      if (errorMessage.includes('timeout')) {
+        throw new Error('TIMEOUT_ERROR');
+      }
+
+      // Pass through other errors as-is
+      throw error;
     }
     throw new Error('Failed to fetch URL: Unknown error');
   }
@@ -164,6 +186,8 @@ async function convertHTMLToFigma(
     nodesCreated: 0,
     textNodesCreated: 0,
     autoLayoutFrames: 0,
+    imagesEmbedded: 0,
+    imagesFailed: 0,
     warnings: 0,
     errors: 0,
     conversionTime: 0
@@ -172,6 +196,9 @@ async function convertHTMLToFigma(
   try {
     // Reset cancel flag
     shouldCancel = false;
+
+    console.log('🚀 Starting HTML to Figma conversion');
+    console.log('Options:', options);
 
     // ==========================================================================
     // STAGE 1: Parsing (0-15%)
@@ -229,7 +256,25 @@ async function convertHTMLToFigma(
 
     stats.nodesCreated = nodeFactory.getNodeCount();
     stats.textNodesCreated = nodeFactory.getTextNodeCount();
+    stats.autoLayoutFrames = nodeFactory.getAutoLayoutFrameCount();
+    stats.imagesEmbedded = nodeFactory.getImagesEmbedded();
+    stats.imagesFailed = nodeFactory.getImagesFailed();
+
+    console.log('📊 Node Creation Summary:', {
+      totalNodes: stats.nodesCreated,
+      textNodes: stats.textNodesCreated,
+      autoLayoutFrames: stats.autoLayoutFrames,
+      imagesEmbedded: stats.imagesEmbedded,
+      imagesFailed: stats.imagesFailed
+    });
+
     logger.info(`Created ${stats.nodesCreated} Figma nodes`, 'creating-nodes');
+    if (stats.autoLayoutFrames > 0) {
+      logger.info(`Created ${stats.autoLayoutFrames} Auto Layout frames`, 'creating-nodes');
+    }
+    if (stats.imagesEmbedded > 0 || stats.imagesFailed > 0) {
+      logger.info(`Images: ${stats.imagesEmbedded} embedded, ${stats.imagesFailed} failed`, 'creating-nodes');
+    }
     sendProgressUpdate(50, 'creating-nodes', `Created ${stats.nodesCreated} nodes`);
 
     // ==========================================================================
@@ -239,7 +284,8 @@ async function convertHTMLToFigma(
     logger.info('Starting style application', 'applying-styles');
 
     const styleApplicator = new StyleApplicator(logger, options);
-    await styleApplicator.applyStyles(rootNode, parsedTree, (progress) => {
+    // Use the node map from NodeFactory for accurate mapping
+    await styleApplicator.applyStylesWithMap(nodeFactory.getNodeMap(), (progress) => {
       const scaledProgress = 50 + (progress * 0.25); // 50-75%
       sendProgressUpdate(scaledProgress, 'applying-styles', 'Applying styles...');
     });
@@ -256,26 +302,17 @@ async function convertHTMLToFigma(
     // ==========================================================================
     // STAGE 5: Layout Conversion (75-90%)
     // ==========================================================================
-    if (options.enableAutoLayout) {
-      sendProgressUpdate(75, 'converting-layouts', 'Converting layouts to Auto Layout...');
-      logger.info('Starting layout conversion', 'converting-layouts');
+    // Note: Auto Layout is now applied during node creation
+    // This stage is kept for backwards compatibility and future enhancements
+    sendProgressUpdate(75, 'converting-layouts', 'Finalizing layouts...');
 
-      const layoutEngine = new LayoutEngine(logger, options);
-      await layoutEngine.convertLayouts(rootNode, parsedTree, (progress) => {
-        const scaledProgress = 75 + (progress * 0.15); // 75-90%
-        sendProgressUpdate(scaledProgress, 'converting-layouts', 'Converting layouts...');
-      });
-
-      if (shouldCancel) {
-        logger.info('Conversion cancelled by user');
-        if (rootNode) rootNode.remove();
-        return { success: false, stats, logs: logger.getLogs() };
-      }
-
-      stats.autoLayoutFrames = layoutEngine.getAutoLayoutCount();
-      logger.info(`Created ${stats.autoLayoutFrames} Auto Layout frames`, 'converting-layouts');
+    if (shouldCancel) {
+      logger.info('Conversion cancelled by user');
+      if (rootNode) rootNode.remove();
+      return { success: false, stats, logs: logger.getLogs() };
     }
-    sendProgressUpdate(90, 'converting-layouts', 'Layouts converted');
+
+    sendProgressUpdate(90, 'converting-layouts', 'Layouts finalized');
 
     // ==========================================================================
     // STAGE 6: Finalization (90-100%)
@@ -384,7 +421,22 @@ async function handleMessage(message: PluginMessage): Promise<void> {
           sendConversionError('Conversion failed', 'Check the logs for details');
         }
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Failed to fetch URL';
+        let errorMessage = 'Failed to fetch URL';
+
+        if (error instanceof Error) {
+          // Provide user-friendly error messages for common issues
+          if (error.message === 'CORS_ERROR') {
+            errorMessage = 'Unable to fetch from this URL due to CORS restrictions. The website doesn\'t allow cross-origin requests from Figma.';
+            figma.notify('Try uploading the HTML file directly instead', { error: true, timeout: 5000 });
+          } else if (error.message === 'NETWORK_ERROR') {
+            errorMessage = 'Network error: Unable to reach the URL. Check your internet connection or try a different URL.';
+          } else if (error.message === 'TIMEOUT_ERROR') {
+            errorMessage = 'Request timed out. The server took too long to respond.';
+          } else {
+            errorMessage = error.message;
+          }
+        }
+
         sendConversionError(errorMessage);
         figma.notify(`Error: ${errorMessage}`, { error: true });
       }

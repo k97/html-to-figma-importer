@@ -8,39 +8,44 @@
 </head>
 <body>
   <div id="app">
-    <!-- Header -->
-    <header class="header">
-      <h1 class="header-title">HTML to Figma</h1>
-      <p class="header-subtitle">Convert HTML files into Figma designs</p>
-    </header>
+    <!-- Input Section -->
+    <section id="input-section" class="section">
+      <!-- Header -->
+      <header class="header">
+        <h1 class="header-title">HTML to <span class="text-gradient">Figma</span></h1>
+        <p class="header-subtitle">Instantly convert HTML files into editable designs</p>
+      </header>
 
-    <!-- Main Content -->
-    <main class="main-content">
-      <!-- Input Section -->
-      <section id="input-section" class="input-section">
-        <!-- Drag & Drop Zone -->
-        <div id="drop-zone" class="drop-zone">
-          <div class="drop-zone-content">
+      <!-- Drop Zone -->
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-zone-content">
+          <div class="drop-zone-icon-wrapper">
             <svg class="drop-zone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="17 8 12 3 7 8"/>
               <line x1="12" y1="3" x2="12" y2="15"/>
             </svg>
-            <p class="drop-zone-text">Drag & drop an HTML file here</p>
-            <p class="drop-zone-subtext">or click to browse</p>
           </div>
-          <input type="file" id="file-input" accept=".html,.htm" hidden>
+          <p class="drop-zone-text">Upload HTML File</p>
+          <p class="drop-zone-subtext">Drag & drop or click to browse</p>
         </div>
+        <input type="file" id="file-input" accept=".html,.htm" hidden>
+      </div>
 
-        <!-- Divider -->
-        <div class="divider">
-          <span class="divider-text">OR</span>
-        </div>
+      <!-- Divider -->
+      <div class="divider">
+        <span class="divider-text">OR</span>
+      </div>
 
-        <!-- URL Input -->
-        <div class="url-input-container">
-          <label for="url-input" class="input-label">Enter URL</label>
-          <div class="url-input-wrapper">
+      <!-- URL Input -->
+      <div class="url-section">
+        <label class="section-label">IMPORT FROM URL</label>
+        <div class="url-input-wrapper">
+          <div class="url-input-container">
+            <svg class="url-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
             <input
               type="url"
               id="url-input"
@@ -48,105 +53,169 @@
               placeholder="https://example.com"
               autocomplete="off"
             >
-            <button id="fetch-btn" class="fetch-btn" disabled>
-              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 12a9 9 0 11-9-9"/>
-                <path d="M21 3v9h-9"/>
-              </svg>
-              Fetch
-            </button>
           </div>
-          <p id="url-error" class="url-error" hidden></p>
+          <button id="fetch-btn" class="fetch-btn" disabled>
+            FETCH
+            <svg class="fetch-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5l7 7-7 7"/>
+            </svg>
+          </button>
         </div>
+        <p id="url-error" class="url-error" hidden></p>
+      </div>
 
-        <!-- Options Panel -->
-        <details class="options-panel">
-          <summary class="options-summary">
-            <svg class="options-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <!-- Configuration Panel -->
+      <details id="config-panel" class="config-panel">
+        <summary class="config-summary">
+          <div class="config-header">
+            <svg class="config-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"/>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
-            Options
-          </summary>
-          <div class="options-content">
-            <label class="checkbox-label">
-              <input type="checkbox" id="opt-auto-layout" checked>
-              <span class="checkbox-text">Convert Flexbox to Auto Layout</span>
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="opt-text-styles">
-              <span class="checkbox-text">Create Text Styles</span>
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="opt-components">
-              <span class="checkbox-text">Create Components from repeated elements</span>
-            </label>
+            <span>Configuration</span>
           </div>
-        </details>
-
-        <!-- Convert Button -->
-        <button id="convert-btn" class="convert-btn" disabled>
-          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+          <svg class="config-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"/>
           </svg>
-          Convert to Figma
-        </button>
-      </section>
+        </summary>
+        <div class="config-content">
+          <!-- Frame Size Option -->
+          <div class="config-option-full">
+            <label class="section-label">FRAME SIZE</label>
+            <select id="frame-size" class="frame-size-select">
+              <option value="mobile">Mobile (375 × 812)</option>
+              <option value="tablet">Tablet (768 × 1024)</option>
+              <option value="desktop" selected>Desktop (1440 × 1024)</option>
+              <option value="auto">Auto (Fit Content)</option>
+            </select>
+          </div>
 
-      <!-- Progress Section (Hidden by default) -->
-      <section id="progress-section" class="progress-section" hidden>
-        <div class="progress-header">
-          <h2 class="progress-title">Converting...</h2>
+          <!-- Auto Layout Option -->
+          <label class="config-option">
+            <div class="checkbox-wrapper">
+              <input type="checkbox" id="opt-auto-layout" checked>
+              <span class="checkbox-custom"></span>
+            </div>
+            <div class="option-text">
+              <span class="option-title">Auto Layout</span>
+              <span class="option-desc">Convert Flexbox to Auto Layout</span>
+            </div>
+          </label>
+
+          <!-- Embed Images Option -->
+          <label class="config-option">
+            <div class="checkbox-wrapper">
+              <input type="checkbox" id="opt-fetch-images" checked>
+              <span class="checkbox-custom"></span>
+            </div>
+            <div class="option-text">
+              <span class="option-title">Embed Images</span>
+              <span class="option-desc">Fetch and embed assets locally</span>
+            </div>
+          </label>
+
+          <!-- Text Styles Option -->
+          <label class="config-option">
+            <div class="checkbox-wrapper">
+              <input type="checkbox" id="opt-text-styles">
+              <span class="checkbox-custom"></span>
+            </div>
+            <div class="option-text">
+              <span class="option-title">Text Styles</span>
+              <span class="option-desc">Generate local text styles</span>
+            </div>
+          </label>
+
+          <!-- Components Option -->
+          <label class="config-option">
+            <div class="checkbox-wrapper">
+              <input type="checkbox" id="opt-components">
+              <span class="checkbox-custom"></span>
+            </div>
+            <div class="option-text">
+              <span class="option-title">Create Components</span>
+              <span class="option-desc">Convert repeated elements</span>
+            </div>
+          </label>
+        </div>
+      </details>
+
+      <!-- Convert Button -->
+      <button id="convert-btn" class="convert-btn" disabled>
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+        </svg>
+        Convert to Figma
+      </button>
+
+      <!-- Footer -->
+      <footer class="footer">
+        <a href="https://github.com" target="_blank" class="footer-link">
+          <svg class="footer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+            <polyline points="15 3 21 3 21 9"/>
+            <line x1="10" y1="14" x2="21" y2="3"/>
+          </svg>
+          View on GitHub
+        </a>
+        <span class="footer-version">v1.0.0</span>
+      </footer>
+    </section>
+
+    <!-- Progress Section (Hidden by default) -->
+    <section id="progress-section" class="section" hidden>
+      <header class="header">
+        <h1 class="header-title">Converting...</h1>
+        <p class="header-subtitle">Please wait while we process your HTML</p>
+      </header>
+
+      <div class="progress-container">
+        <div class="progress-info">
+          <span id="progress-stage" class="progress-stage">Initializing...</span>
           <span id="progress-percentage" class="progress-percentage">0%</span>
         </div>
-
-        <!-- Progress Bar -->
         <div class="progress-bar-container">
           <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
         </div>
+      </div>
 
-        <!-- Current Stage -->
-        <p id="progress-stage" class="progress-stage">Initializing...</p>
+      <!-- Collapsible Log Panel -->
+      <details id="log-panel" class="log-panel">
+        <summary class="log-summary">
+          <span class="log-summary-text">Details</span>
+          <span id="log-counts" class="log-counts"></span>
+        </summary>
+        <div id="log-entries" class="log-entries"></div>
+      </details>
 
-        <!-- Collapsible Log Panel -->
-        <details id="log-panel" class="log-panel">
-          <summary class="log-summary">
-            <span class="log-summary-text">Details</span>
-            <span id="log-counts" class="log-counts"></span>
-          </summary>
-          <div id="log-entries" class="log-entries"></div>
-        </details>
+      <!-- Cancel Button -->
+      <button id="cancel-btn" class="cancel-btn">
+        Cancel Conversion
+      </button>
+    </section>
 
-        <!-- Cancel Button -->
-        <button id="cancel-btn" class="cancel-btn">
-          Cancel
-        </button>
-      </section>
-
-      <!-- Success Section (Hidden by default) -->
-      <section id="success-section" class="success-section" hidden>
-        <div class="success-icon-container">
-          <svg class="success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <!-- Success Section (Hidden by default) -->
+    <section id="success-section" class="section" hidden>
+      <div class="success-content">
+        <div class="success-icon-wrapper">
+          <svg class="success-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
             <polyline points="22 4 12 14.01 9 11.01"/>
           </svg>
         </div>
         <h2 class="success-title">Conversion Complete!</h2>
-        <div id="success-stats" class="success-stats"></div>
-        <button id="new-conversion-btn" class="convert-btn">
-          Start New Conversion
-        </button>
-      </section>
-    </main>
+        <p class="success-subtitle">Your design is ready in Figma</p>
+      </div>
 
-    <!-- Footer -->
-    <footer class="footer">
-      <p class="footer-text">
-        <a href="https://github.com" target="_blank" class="footer-link">View on GitHub</a>
-        <span class="footer-separator">·</span>
-        <span>v1.0.0</span>
-      </p>
-    </footer>
+      <div id="success-stats" class="success-stats"></div>
+
+      <button id="new-conversion-btn" class="convert-btn">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+        Start New Conversion
+      </button>
+    </section>
   </div>
 
   <script src="ui.js"></script>

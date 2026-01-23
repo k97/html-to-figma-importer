@@ -36,7 +36,9 @@ const fetchBtn = document.getElementById('fetch-btn') as HTMLButtonElement;
 const convertBtn = document.getElementById('convert-btn') as HTMLButtonElement;
 
 /** Options elements */
+const frameSizeSelect = document.getElementById('frame-size') as HTMLSelectElement;
 const optAutoLayout = document.getElementById('opt-auto-layout') as HTMLInputElement;
+const optFetchImages = document.getElementById('opt-fetch-images') as HTMLInputElement;
 const optTextStyles = document.getElementById('opt-text-styles') as HTMLInputElement;
 const optComponents = document.getElementById('opt-components') as HTMLInputElement;
 
@@ -120,9 +122,13 @@ function getConversionOptions(): ConversionOptions {
     enableAutoLayout: optAutoLayout.checked,
     createTextStyles: optTextStyles.checked,
     createComponents: optComponents.checked,
+    fetchImages: optFetchImages.checked,
+    frameSize: frameSizeSelect.value as 'mobile' | 'tablet' | 'desktop' | 'auto',
     maxDepth: 50,
     includeHidden: false,
-    defaultFont: 'Inter'
+    defaultFont: 'Roboto',
+    maxConcurrentFetches: 5,
+    imageFetchTimeout: 10000
   };
 }
 
@@ -266,6 +272,8 @@ function handleFileSelect(event: Event): void {
   const files = target.files;
   if (files && files.length > 0) {
     handleFile(files[0]);
+    // Reset the input value so the same file can be selected again
+    target.value = '';
   }
 }
 
@@ -368,6 +376,18 @@ function handleFetchClick(): void {
       options: getConversionOptions()
     }
   }, '*');
+}
+
+/**
+ * Resets the fetch button to its default state.
+ */
+function resetFetchButton(): void {
+  const url = urlInput.value.trim();
+  fetchBtn.disabled = !isValidURL(url);
+  fetchBtn.innerHTML = `FETCH
+    <svg class="fetch-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M5 12h14M12 5l7 7-7 7"/>
+    </svg>`;
 }
 
 /**
@@ -517,6 +537,15 @@ function updateLogCounts(): void {
  * @param stats - Conversion statistics
  */
 function displaySuccessStats(stats: ConversionStats): void {
+  let imageStatsHTML = '';
+  if (stats.imagesEmbedded > 0 || stats.imagesFailed > 0) {
+    imageStatsHTML = `
+    <div class="stat-item">
+      <span class="stat-value">${stats.imagesEmbedded}</span>
+      <span class="stat-label">Images Embedded</span>
+    </div>`;
+  }
+
   successStats.innerHTML = `
     <div class="stat-item">
       <span class="stat-value">${stats.nodesCreated}</span>
@@ -529,7 +558,7 @@ function displaySuccessStats(stats: ConversionStats): void {
     <div class="stat-item">
       <span class="stat-value">${stats.autoLayoutFrames}</span>
       <span class="stat-label">Auto Layout Frames</span>
-    </div>
+    </div>${imageStatsHTML}
     <div class="stat-item">
       <span class="stat-value">${stats.conversionTime}ms</span>
       <span class="stat-label">Conversion Time</span>
@@ -573,6 +602,8 @@ function handlePluginMessage(event: MessageEvent): void {
       const errorMsg = message as ConversionErrorMessage;
       showInputSection();
       showError(errorMsg.error);
+      // Reset fetch button state if it was in loading state
+      resetFetchButton();
       break;
     }
   }

@@ -1,6 +1,6 @@
 {
-  "name": "HTML to Figma Importer",
-  "id": "html-to-figma-importer",
+  "name": "HTML to Figma Importer V2",
+  "id": "html-to-figma-importer-v2",
   "api": "1.0.0",
   "main": "dist/code.js",
   "ui": "dist/ui.html",
